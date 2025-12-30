@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منصة BAC 2025 - تسجيل دخول آمن</title>
+    <style>
+        :root { --hist: #e67e22; --geo: #2980b9; --sharia: #27ae60; --dark: #1a1a2e; --bg: #f0f2f5; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); margin: 0; padding: 0; }
+        
+        /* شاشة الدخول */
+        #auth-screen { position: fixed; inset: 0; background: var(--dark); display: flex; align-items: center; justify-content: center; z-index: 10000; }
+        .auth-card { background: white; padding: 40px; border-radius: 20px; width: 90%; max-width: 400px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.3); }
+        .auth-card h2 { color: var(--dark); margin-bottom: 20px; }
+        .auth-card input { width: 100%; padding: 12px; margin: 10px 0; border: 2px solid #eee; border-radius: 10px; box-sizing: border-box; font-size: 16px; }
+        .auth-card button { width: 100%; padding: 12px; background: var(--sharia); color: white; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; font-size: 17px; }
+
+        /* الواجهة الرئيسية */
+        #app-content { display: none; padding: 20px; max-width: 1200px; margin: auto; }
+        header { background: var(--dark); color: white; padding: 20px; border-radius: 15px; text-align: center; position: relative; margin-bottom: 20px; }
+        .user-info { font-size: 0.9em; opacity: 0.8; margin-top: 5px; }
+        .logout-btn { position: absolute; left: 15px; top: 15px; background: #ff4757; color: white; border: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+
+        .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .stat-item { background: white; padding: 15px; border-radius: 15px; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .stat-item span { display: block; font-size: 24px; font-weight: bold; color: var(--hist); }
+
+        .form-section { background: white; padding: 20px; border-radius: 15px; margin-bottom: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+        textarea { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 10px; margin-top: 10px; resize: none; font-family: inherit; }
+        .add-btn { background: var(--dark); color: white; border: none; padding: 12px; width: 100%; border-radius: 10px; cursor: pointer; margin-top: 10px; font-weight: bold; }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+        .card { height: 280px; perspective: 1000px; cursor: pointer; }
+        .inner { position: relative; width: 100%; height: 100%; transition: transform 0.6s; transform-style: preserve-3d; }
+        .card.flipped .inner { transform: rotateY(180deg); }
+        .front, .back { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 20px; padding: 25px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: white; box-shadow: 0 5px 15px rgba(0,0,0,0.08); }
+        .back { transform: rotateY(180deg); background: #fcfcfc; }
+        
+        .ans-btns { display: flex; gap: 10px; width: 100%; margin-top: 20px; }
+        .btn-ok { background: var(--sharia); color: white; flex: 1; border: none; padding: 10px; border-radius: 10px; cursor: pointer; }
+        .btn-no { background: #e74c3c; color: white; flex: 1; border: none; padding: 10px; border-radius: 10px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="auth-screen">
+    <div class="auth-card">
+        <h2>دخول الطلاب BAC</h2>
+        <input type="email" id="userEmail" placeholder="البريد الإلكتروني">
+        <input type="password" id="userPass" placeholder="كلمة المرور">
+        <button onclick="login()">دخول إلى حسابي</button>
+        <p style="font-size: 0.8em; margin-top: 15px; color: #666;">سيتم إنشاء حساب جديد إذا كان الإيميل غير مسجل.</p>
+    </div>
+</div>
+
+<div id="app-content">
+    <header>
+        <button class="logout-btn" onclick="logout()">خروج</button>
+        <h1>منصة المراجعة الذكية</h1>
+        <div class="user-info" id="displayEmail"></div>
+    </header>
+
+    <div class="stats-row">
+        <div class="stat-item">إجمالي البطاقات<span id="totalNum">0</span></div>
+        <div class="stat-item">مراجعة اليوم<span id="dueNum">0</span></div>
+    </div>
+
+    <div class="form-section">
+        <div class="form-grid">
+            <select id="category">
+                <option value="تاريخ">تاريخ</option>
+                <option value="جغرافيا">جغرافيا</option>
+                <option value="شريعة">شريعة</option>
+            </select>
+            <input type="text" id="question" placeholder="السؤال">
+        </div>
+        <textarea id="answer" rows="3" placeholder="الإجابة النموذجية..."></textarea>
+        <button class="add-btn" onclick="addNewCard()">إضافة البطاقة</button>
+    </div>
+
+    <div class="grid" id="mainGrid"></div>
+</div>
+
+<script>
+    let currentUser = null;
+    let allCards = JSON.parse(localStorage.getItem('smart_bac_cloud')) || {};
+
+    function login() {
+        const email = document.getElementById('userEmail').value;
+        const pass = document.getElementById('userPass').value;
+
+        if (email.includes('@') && pass.length > 3) {
+            currentUser = email;
+            if (!allCards[currentUser]) allCards[currentUser] = [];
+            
+            document.getElementById('auth-screen').style.display = 'none';
+            document.getElementById('app-content').style.display = 'block';
+            document.getElementById('displayEmail').innerText = "المستخدم الحالي: " + email;
+            render();
+        } else {
+            alert("يرجى إدخال إيميل صحيح وكلمة مرور قوية");
+        }
+    }
+
+    function logout() { location.reload(); }
+
+    function addNewCard() {
+        const q = document.getElementById('question').value;
+        const a = document.getElementById('answer').value;
+        const cat = document.getElementById('category').value;
+
+        if (!q || !a) return alert("أكمل البيانات أولاً");
+
+        const card = {
+            id: Date.now(),
+            cat, q, a,
+            nextReview: Date.now()
+        };
+
+        allCards[currentUser].push(card);
+        save();
+        document.getElementById('question').value = '';
+        document.getElementById('answer').value = '';
+        render();
+    }
+
+    function save() {
+        localStorage.setItem('smart_bac_cloud', JSON.stringify(allCards));
+    }
+
+    function handleReview(id, isCorrect) {
+        const userCards = allCards[currentUser];
+        const card = userCards.find(c => c.id === id);
+        const day = 24 * 60 * 60 * 1000;
+
+        card.nextReview = isCorrect ? Date.now() + (2 * day) : Date.now() + (1 * day);
+        save();
+        render();
+    }
+
+    function render() {
+        const grid = document.getElementById('mainGrid');
+        const now = Date.now();
+        grid.innerHTML = '';
+        
+        const myData = allCards[currentUser] || [];
+        const dueCards = myData.filter(c => c.nextReview <= now);
+
+        document.getElementById('totalNum').innerText = myData.length;
+        document.getElementById('dueNum').innerText = dueCards.length;
+
+        dueCards.forEach(c => {
+            const div = document.createElement('div');
+            div.className = 'card';
+            div.innerHTML = `
+                <div class="inner" onclick="this.parentElement.classList.toggle('flipped')">
+                    <div class="front">
+                        <strong style="color:var(--geo)">${c.cat}</strong>
+                        <p>${c.q}</p>
+                    </div>
+                    <div class="back" onclick="event.stopPropagation()">
+                        <p>${c.a}</p>
+                        <div class="ans-btns">
+                            <button class="btn-ok" onclick="handleReview(${c.id}, true)">صح (يومين)</button>
+                            <button class="btn-no" onclick="handleReview(${c.id}, false)">خطأ (غداً)</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            grid.appendChild(div);
+        });
+    }
+</script>
+
+</body>
+</html>
